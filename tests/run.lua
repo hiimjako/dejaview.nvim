@@ -384,6 +384,25 @@ local function run()
 	assert(vim.uv.fs_stat(custom))
 	close()
 	equal(git("status", "--porcelain"), "")
+
+	-- The tree puts b/nested.lua first, but Git lists it between a.lua and c.lua.
+	vim.fn.mkdir("b")
+	git("mv", "b.lua", "b/nested.lua")
+	git("commit", "-qm", "nest b")
+	for _, path in ipairs({ "a.lua", "b/nested.lua", "c.lua" }) do
+		write(path, { "edited" })
+	end
+	open("")
+	ready("b/nested.lua")
+	local explorer = cd.get_session().explorer.winid
+	api.nvim_set_current_win(explorer)
+	local row = api.nvim_win_get_cursor(explorer)[1]
+	toggle("b/nested.lua", "reviewed")
+	equal(api.nvim_win_get_cursor(explorer)[1], row + 1)
+	ready("a.lua")
+	vim.cmd("ReviewPrev")
+	ready("c.lua")
+	close()
 	assert(#errors == 0, table.concat(errors, "; "))
 end
 local ok, failure = xpcall(run, debug.traceback)

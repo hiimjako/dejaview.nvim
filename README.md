@@ -41,8 +41,10 @@ checks when upgrading.
 :CodeDiff origin/main...
 ```
 
-1. Press `<LocalLeader>rr` to mark a file reviewed and advance. `]r` and `[r`
-   skip reviewed files. CodeDiff's `]f` and `[f` still visit every file.
+1. Press `<LocalLeader>rr` to mark a file reviewed and advance to the next
+   unreviewed file in the order shown in the CodeDiff sidebar. `]r` and `[r`
+   follow the same order, skipping reviewed files and collapsed folders.
+   CodeDiff's `]f` and `[f` still visit reviewed files.
 2. In a diff pane, select lines or place the cursor on one line and press
    `<LocalLeader>rc`. Pick a type, write Markdown and press `Ctrl-S` or
    normal-mode `Enter`. Cancel with normal-mode `q` or `Esc`.

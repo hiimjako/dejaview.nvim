@@ -29,21 +29,22 @@ end
 
 local function navigate(ctx, direction, from)
 	local s = ctx.session
+	local files = bridge.visible_files(ctx.tab, s.by_key)
 	local start = direction > 0 and 0 or 1
-	for i, f in ipairs(s.files) do
+	for i, f in ipairs(files) do
 		if f.key == from then
 			start = i
 			break
 		end
 	end
-	for step = 1, #s.files do
-		local f = s.files[(start - 1 + direction * step) % #s.files + 1]
+	for step = 1, #files do
+		local f = files[(start - 1 + direction * step) % #files + 1]
 		if f.key ~= from and review.status(s, f) ~= "reviewed" then
 			assert(bridge.select(ctx.tab, f), "CodeDiff could not select " .. f.path)
 			return
 		end
 	end
-	ui.notify("No other unreviewed files")
+	ui.notify("No other visible unreviewed files")
 end
 
 local refresh

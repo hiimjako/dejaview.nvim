@@ -92,6 +92,19 @@ function M.files(tab)
 	return out
 end
 
+-- CodeDiff's own file navigation walks expanded nodes, not Git status order.
+function M.visible_files(tab, by_key)
+	local out = {}
+	local tree = panel(tab).view.tree
+	for _, entry in ipairs(require("codediff.ui.explorer").get_all_files(tree)) do
+		local f = file(entry.data)
+		if f and by_key[f.key] then
+			out[#out + 1] = by_key[f.key]
+		end
+	end
+	return out
+end
+
 function M.current(tab, pane_only)
 	local p = panel(tab)
 	local view = p and p.view
