@@ -79,6 +79,12 @@ refs. `main` and `origin/main` are different refs.
 
 ### Reading the explorer
 
+In the sidebar, press `V`, extend the selection with `j` or `k`, then press
+`<LocalLeader>rr` (or your configured toggle key). If every selected file is
+reviewed, this removes their checkmarks. Otherwise it marks the remaining
+files and advances from the bottom of the selection. Folder and group headings
+are skipped. If a file cannot be marked, no checkmarks change.
+
 | Sign | Meaning |
 | --- | --- |
 | `○` | Never reviewed or explicitly unmarked |
@@ -104,7 +110,7 @@ are throttled. There is no background network polling.
 
 | Key | Command | Action |
 | --- | --- | --- |
-| `Lrr` | `:ReviewToggle` | Toggle reviewed on a row or displayed file |
+| `Lrr` | `:[range]ReviewToggle` | Toggle the displayed file or selected explorer rows |
 | `]r` / `[r` | `:ReviewNext` / `:ReviewPrev` | Skip reviewed files |
 | `Lrs` | `:ReviewSince` | See the delta since this file's last ✓ |
 | `Lrc` | `:[range]ReviewComment [type]` | Comment on either side |

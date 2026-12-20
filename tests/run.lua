@@ -109,6 +109,13 @@ local function toggle(path, expected)
 		return status(path) == expected
 	end)
 end
+local function toggle_error(command, message)
+	vim.cmd(command)
+	assert(vim.wait(4000, function()
+		return #errors > 0
+	end))
+	assert(table.remove(errors):find(message, 1, true))
+end
 local function export()
 	exported = nil
 	vim.cmd("ReviewExport")
@@ -330,11 +337,7 @@ local function run()
 	share("github", "Open the PR diff")
 	write("a.lua", { "first", "staged again", "last" })
 	git("add", "a.lua")
-	plugin.toggle()
-	assert(vim.wait(4000, function()
-		return #errors > 0
-	end))
-	assert(table.remove(errors):find("differs from the saved version", 1, true))
+	toggle_error("ReviewToggle", "differs from the saved version")
 	equal(status("a.lua"), "unseen")
 	close()
 	git("restore", "--staged", "--worktree", "a.lua")
@@ -402,6 +405,47 @@ local function run()
 	ready("a.lua")
 	vim.cmd("ReviewPrev")
 	ready("c.lua")
+	vim.cmd("ReviewNext")
+	ready("a.lua")
+
+	local function toggle_pair(expected)
+		api.nvim_set_current_win(explorer)
+		api.nvim_win_set_cursor(explorer, { row + 1, 0 })
+		-- Select upwards through both files and the directory heading.
+		api.nvim_feedkeys(vim.keycode("V2k<LocalLeader>rr"), "mx", false)
+		wait("visual toggle " .. expected, function()
+			return status("b/nested.lua") == expected and status("a.lua") == expected
+		end)
+		equal(status("c.lua"), "unseen")
+	end
+	toggle_pair("reviewed")
+	ready("c.lua")
+	equal(api.nvim_win_get_cursor(explorer)[1], row + 2)
+	toggle_pair("unseen")
+
+	-- Identical working files still need independent checks after Git returns.
+	local inspect = backend.inspect
+	backend.inspect = function(...)
+		local versions = inspect(...)
+		write("a.lua", { "changed during review" })
+		return versions
+	end
+	toggle_error("%ReviewToggle", "File changed")
+	backend.inspect = inspect
+	equal(status("b/nested.lua"), "unseen")
+	write("a.lua", { "edited" })
+	toggle_pair("reviewed")
+	close()
+
+	write("c.lua", { string.rep("x", 129) })
+	open("")
+	ready("b/nested.lua")
+	equal(status("a.lua"), "reviewed")
+	toggle("b/nested.lua", "unseen")
+	api.nvim_set_current_win(cd.get_session().explorer.winid)
+	toggle_error("%ReviewToggle", "max_file_bytes")
+	equal(status("b/nested.lua"), "unseen")
+	equal(status("a.lua"), "reviewed")
 	close()
 	assert(#errors == 0, table.concat(errors, "; "))
 end

@@ -113,12 +113,15 @@ function M.load(root, spec, files, opts, cache, extra)
 		by_key = {},
 	}
 	local needed, tracked = {}, {}
+	for _, key in ipairs(extra or {}) do
+		needed[key] = true
+	end
 	for _, c in ipairs(state.comments) do
 		needed[c.key] = true
 	end
 	for _, f in ipairs(files) do
 		s.by_key[f.key] = f
-		if f.key == extra or state.marks[f.key] or needed[f.key] then
+		if state.marks[f.key] or needed[f.key] then
 			tracked[#tracked + 1] = f
 		end
 	end
@@ -127,28 +130,52 @@ function M.load(root, spec, files, opts, cache, extra)
 	return s
 end
 
-function M.toggle(s, file, validate)
-	file = s.by_key[file.key]
-	local state, snapshots, contents = vim.deepcopy(s.state), {}, {}
-	local mark
-	if M.status(s, file) ~= "reviewed" then
-		mark = { refs = s.refs, old_path = file.old_path, at = os.time() }
-		for side, source in pairs(s.versions[file.key]) do
-			if source.unavailable then
-				error(source.unavailable, 0)
-			end
-			local snapshot = vim.fn.sha256(source.id)
-			local bytes = snapshots[snapshot] or git.read(s.root, source, s.opts.max_file_bytes)
+local function checkpoint(s, file, snapshots, worktree)
+	local mark = { refs = s.refs, old_path = file.old_path, at = os.time() }
+	local contents = {}
+	for side, source in pairs(s.versions[file.key]) do
+		if source.unavailable then
+			error(source.unavailable, 0)
+		end
+		local snapshot = vim.fn.sha256(source.id)
+		local function capture()
+			local bytes = source.oid and snapshots[snapshot] or git.read(s.root, source, s.opts.max_file_bytes)
 			assert(not bytes:find("\0", 1, true), "Binary snapshots are not supported")
 			snapshots[snapshot] = bytes
 			contents[side] = bytes
-			mark[side] = { id = source.id, snapshot = snapshot, mode = source.mode }
+		end
+		if source.path then
+			worktree[#worktree + 1] = capture
+		else
+			capture()
+		end
+		mark[side] = { id = source.id, snapshot = snapshot, mode = source.mode }
+	end
+	return mark, contents
+end
+
+function M.toggle(s, keys, validate)
+	local state, snapshots, contents = vim.deepcopy(s.state), {}, {}
+	local worktree = {}
+	for _, key in ipairs(keys) do
+		local file = s.by_key[key]
+		if M.status(s, file) ~= "reviewed" then
+			state.marks[key], contents[key] = checkpoint(s, file, snapshots, worktree)
 		end
 	end
-	validate(mark and contents)
-	state.marks[file.key] = mark
+	-- Recheck every mutable path after the last asynchronous Git read.
+	for _, capture in ipairs(worktree) do
+		capture()
+	end
+	local marked = next(contents) ~= nil
+	if not marked then
+		for _, key in ipairs(keys) do
+			state.marks[key] = nil
+		end
+	end
+	validate(contents)
 	store.save(s, state, snapshots)
-	return mark ~= nil
+	return marked
 end
 
 function M.deltas(s, file)

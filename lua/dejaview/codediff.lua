@@ -105,6 +105,20 @@ function M.visible_files(tab, by_key)
 	return out
 end
 
+function M.range_keys(tab, first, last)
+	local view = panel(tab).view
+	assert(api.nvim_get_current_buf() == view.bufnr, "Select files in the CodeDiff explorer")
+	local keys = {}
+	for row = first, last do
+		local node = view.tree:get_node(row)
+		local f = file(node and node.data)
+		if f then
+			keys[#keys + 1] = f.key
+		end
+	end
+	return keys
+end
+
 function M.current(tab, pane_only)
 	local p = panel(tab)
 	local view = p and p.view
@@ -162,6 +176,14 @@ end
 
 function M.map(tab, mode, lhs, callback, description)
 	cd().set_keymap(tab, mode, lhs, callback, { desc = "Review: " .. description })
+end
+
+function M.map_range(tab, lhs)
+	vim.keymap.set("x", lhs, ":ReviewToggle<CR>", {
+		buffer = panel(tab).view.bufnr,
+		silent = true,
+		desc = "Review: toggle selected files",
+	})
 end
 
 function M.decorate(tab, badges)

@@ -84,20 +84,22 @@ refresh = function(ctx, force, selected, action)
 	end
 	ctx.busy, ctx.requested = true, nil
 	local epoch = ctx.epoch
+	local keys = selected and (selected.keys or { selected.key }) or {}
 	local function alive()
 		return same(ctx) and epoch == ctx.epoch
 	end
 	local function validate()
 		assert(alive() and ctx.tab == api.nvim_get_current_tabpage(), "Review is no longer active")
 		if selected then
-			local f = current(ctx)
-			assert(f.key == selected.key, "File selection changed; retry")
+			local now = selected.first and bridge.range_keys(ctx.tab, selected.first, selected.last)
+				or { current(ctx).key }
+			assert(vim.deep_equal(now, keys), "File selection changed; retry")
 		end
 	end
 	git.async(function()
 		local files = bridge.files(ctx.tab)
 		local previous = ctx.session
-		local s = review.load(ctx.root, ctx.spec, files, opts, ctx.cache, selected and selected.key)
+		local s = review.load(ctx.root, ctx.spec, files, opts, ctx.cache, keys)
 		s.epoch = epoch
 		if not alive() then
 			return
@@ -129,10 +131,10 @@ refresh = function(ctx, force, selected, action)
 		if action then
 			validate()
 			assert(not previous or previous.id == s.id, "Review target changed. Check the comparison and retry.")
-			if selected then
-				assert(s.by_key[selected.key], "File is no longer in the diff")
+			for _, key in ipairs(keys) do
+				assert(s.by_key[key], "File is no longer in the diff")
 			end
-			action(s, validate)
+			action(s, validate, keys)
 		end
 	end, function(err)
 		if not alive() then
@@ -163,22 +165,28 @@ function M.refresh()
 	refresh(active(), true)
 end
 
-function M.toggle()
+function M.toggle(first, last)
 	local ctx = active()
-	local file = current(ctx)
-	refresh(ctx, false, file, function(s, validate)
-		local marked = review.toggle(s, file, function(contents)
+	local selected
+	if first then
+		local keys = bridge.range_keys(ctx.tab, first, last)
+		assert(#keys > 0, "Select at least one file")
+		selected = { first = first, last = last, keys = keys }
+	else
+		selected = current(ctx)
+	end
+	refresh(ctx, false, selected, function(s, validate, keys)
+		local marked = review.toggle(s, keys, function(checked)
 			validate()
-			if not contents then
-				return
-			end
 			local shown, panes = bridge.panes(ctx.tab)
-			if shown and shown.key == file.key then
+			local contents = shown and checked[shown.key]
+			if contents then
+				local file = s.by_key[shown.key]
 				for side, pane in pairs(panes) do
 					local source = s.versions[file.key][side]
 					local buf = pane.bufnr
 					if source.id ~= "-" then
-						local path = side == "old" and s.by_key[file.key].old_path or file.path
+						local path = side == "old" and file.old_path or file.path
 						assert(
 							pane.path == path
 								and buf
@@ -200,9 +208,10 @@ function M.toggle()
 				count = count + 1
 			end
 		end
-		ui.notify(("%s %s (%d/%d)"):format(marked and "Reviewed" or "Unmarked", file.path, count, #s.files))
+		local target = #keys == 1 and s.by_key[keys[1]].path or #keys .. " files"
+		ui.notify(("%s %s (%d/%d)"):format(marked and "Reviewed" or "Unmarked", target, count, #s.files))
 		if marked and opts.advance and count < #s.files then
-			navigate(ctx, 1, file.key)
+			navigate(ctx, 1, keys[#keys])
 		end
 	end)
 end
@@ -458,6 +467,9 @@ local function attach(tab)
 			bridge.map(tab, "n", key, ui.guard(M[name]), name)
 		end
 	end
+	if opts.keys.toggle then
+		bridge.map_range(tab, opts.keys.toggle)
+	end
 	if opts.keys.comment then
 		bridge.map(
 			tab,
@@ -543,7 +555,18 @@ function M.setup(options)
 	opts = require("dejaview.config").build(options)
 	bridge.install()
 	events()
-	for _, action in ipairs({ "Toggle", "Next", "Prev", "Since", "Comments", "Edit", "Resolve", "Delete", "Refresh" }) do
+	api.nvim_create_user_command(
+		"ReviewToggle",
+		ui.guard(function(args)
+			if args.range > 0 then
+				M.toggle(args.line1, args.line2)
+			else
+				M.toggle()
+			end
+		end),
+		{ range = true, desc = "Review: toggle files" }
+	)
+	for _, action in ipairs({ "Next", "Prev", "Since", "Comments", "Edit", "Resolve", "Delete", "Refresh" }) do
 		local fn = M[action:lower()]
 		api.nvim_create_user_command(
 			"Review" .. action,
