@@ -92,7 +92,7 @@ function M.snapshot(id)
 	return assert(read(blob(id)), "Missing review snapshot")
 end
 
-local function check_revision(session)
+function M.check_revision(session)
 	if M.load(session.id).revision ~= session.state.revision then
 		error("Review changed in another session. Refresh and retry.", 0)
 	end
@@ -100,7 +100,7 @@ end
 
 function M.save(session, state, snapshots)
 	locked(function()
-		check_revision(session)
+		M.check_revision(session)
 		for id, bytes in pairs(snapshots or {}) do
 			local file = blob(id)
 			if not uv.fs_lstat(file) then
@@ -117,7 +117,7 @@ end
 function M.export(session, ext, body, destination, force)
 	assert(ext:match("^%w+$") and type(body) == "string", "Invalid exporter result")
 	return locked(function()
-		check_revision(session)
+		M.check_revision(session)
 		if destination then
 			local target = vim.fn.fnamemodify(destination, ":p")
 			local parent = assert(uv.fs_realpath(vim.fs.dirname(target)))

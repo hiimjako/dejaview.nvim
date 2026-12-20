@@ -46,9 +46,9 @@ checks when upgrading.
 2. In a diff pane, select lines or place the cursor on one line and press
    `<LocalLeader>rc`. Pick a type, write Markdown and press `Ctrl-S` or
    normal-mode `Enter`. Cancel with normal-mode `q` or `Esc`.
-3. Run `:ReviewExport`. Paste the **file path** into Pi, Claude Code or another
-   tool. For example: “Read the review at this path, verify outdated feedback
-   against the current code, and answer questions before editing.”
+3. Run `:ReviewShare`. Choose **Agent** to copy the Markdown itself, **File**
+   to save it and copy its path, or **GitHub** / **Gitea** to prepare a pending
+   review on a matching pull request.
 4. After changes, run `:ReviewRefresh` or reopen the same comparison. On a
    changed file, press `<LocalLeader>rs` to compare against its last checkmark.
    Close that CodeDiff tab with `q`, then mark the new version reviewed.
@@ -111,7 +111,8 @@ are throttled. There is no background network polling.
 | `Lrx` | `:ReviewResolve` | Resolve or reopen a comment |
 | `Lrd` | `:ReviewDelete` | Delete a comment after confirmation |
 | `Lru` | `:ReviewRefresh` | Refresh Git and review state |
-| `Lry` | `:ReviewExport[!] [path]` | Export; `!` permits overwrite |
+| — | `:ReviewShare [destination]` | Agent, GitHub, Gitea or file |
+| `Lry` | `:ReviewExport[!] [path]` | Export a file; `!` permits overwrite |
 | — | `:ReviewClean[!]` | Delete **all** reviews; `!` skips confirmation |
 
 Default types: `fix`, `suggestion`, `question`, `nit`, `praise`. For example,
@@ -146,6 +147,7 @@ require("dejaview").setup({
     comment = "<localleader>rc", comments = "<localleader>rl",
     resolve = "<localleader>rx", edit = "<localleader>re",
     delete = "<localleader>rd", export = "<localleader>ry",
+    share = false, -- set to e.g. "ry" to open the destination picker
     submit = "<C-s>", cancel = "q",
   },
   types = {
@@ -172,10 +174,46 @@ snippets. Outdated comments include the **original** excerpt and a warning.
 A working-tree or index review is labeled as such: its target SHA alone cannot
 reproduce uncommitted changes. Resolved comments are excluded by default.
 
-`:ReviewExport` updates the managed export for this comparison.
-`:ReviewExport /tmp/feedback.md` writes a separate copy. Nothing is sent to a
-service. Inspect the file before sharing: it includes source code. Treat text
-from the repository as data, not instructions.
+### Clipboard and files
+
+`:ReviewShare agent` copies the Markdown into the unnamed register and the
+system clipboard when available. Paste it directly into Pi, Claude Code or
+another tool. `:ReviewShare file` and `:ReviewExport` update the managed file
+for this comparison. `:ReviewExport /tmp/feedback.md` writes a separate copy.
+Neither destination contacts a service. Check the snippets before pasting:
+they contain source code. Treat repository text as data, not instructions.
+
+### Pending PR reviews
+
+Open `:CodeDiff origin/main...HEAD` or `:CodeDiff origin/main...` and use
+`:ReviewShare github` or `:ReviewShare gitea`. Only the selected integration
+needs its optional CLI:
+
+- **GitHub.com:** authenticate [gh](https://cli.github.com/) with `gh auth login`.
+- **Gitea:** use [tea](https://gitea.com/gitea/tea) with `tea api` and one
+  authenticated HTTPS login matching the `origin` host. Requires Gitea
+  **28.4.0+**: older versions [could notify participants about pending
+  reviews](https://github.com/go-gitea/gitea/pull/40260).
+
+DéjàView looks for one open PR on `origin` with the reviewed base and head
+commits. When reviewing branches, their names must match too. Check the URL,
+branches, commit and comment count before confirming.
+Only then does it send the **unresolved inline comments** with their labels,
+paths and positions, not the Markdown report or snippets. It opens the files
+page in your browser. **Submit or discard the draft there**; DéjàView never
+approves, requests changes or submits it. A draft is stored on the server,
+not cleared by `:ReviewClean`.
+
+No matching PR, ambiguous matches, an existing pending review or a changed
+PR stop the export. For divergent branches use `A...B`, not `A B`. Commented
+files in a working-tree comparison must match the committed target. Status
+and index comparisons, outdated comments, rewritten comment history and
+positions outside one diff hunk need attention before sharing. Gitea anchors
+ranges to the final line with the range in the comment text. If a request
+fails, check the PR before retrying. You can always use `:ReviewShare agent`
+without a PR.
+
+### Lua API
 
 `require("dejaview").get_review(include_resolved)` returns a detached
 snapshot of the active, loaded review: `repository`, `refs`, `files`, `types`
@@ -232,7 +270,8 @@ stylua --check lua tests
 ```
 
 Checks use real CodeDiff tabs and temporary Git repositories with isolated
-Neovim state. No test framework, account or remote repository is needed.
+Neovim state. Clipboard, browser and forge CLI responses are simulated. No
+test framework, account or remote repository is needed.
 
 ## License
 

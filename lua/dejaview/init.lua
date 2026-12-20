@@ -351,6 +351,13 @@ function M.get_review(include_resolved)
 	return review.report(s, include_resolved)
 end
 
+local function copy(text)
+	vim.fn.setreg('"', text)
+	if vim.fn.has("clipboard") == 1 then
+		vim.fn.setreg("+", text)
+	end
+end
+
 function M.export(destination, format, force)
 	local ctx = active()
 	refresh(ctx, false, nil, function(s)
@@ -362,14 +369,52 @@ function M.export(destination, format, force)
 		local body = exporter.render(report)
 		local path = store.export(s, exporter.extension, body, destination, force)
 		if config.copy_path then
-			vim.fn.setreg('"', path)
-			if vim.fn.has("clipboard") == 1 then
-				vim.fn.setreg("+", path)
-			end
+			copy(path)
 		end
 		ui.notify("Review exported: " .. path)
 		if config.on_export then
 			config.on_export(path, report)
+		end
+	end)
+end
+
+local destinations = { "agent", "github", "gitea", "file" }
+local labels = {
+	agent = "Agent · copy Markdown",
+	github = "GitHub · pending PR review",
+	gitea = "Gitea · pending PR review",
+	file = "File · export to disk",
+}
+
+function M.share(target)
+	local ctx = active()
+	if not target then
+		return vim.ui.select(
+			destinations,
+			{
+				prompt = "Share review",
+				format_item = function(item)
+					return labels[item]
+				end,
+			},
+			ui.guard(function(choice)
+				if choice and same(ctx) and ctx.tab == api.nvim_get_current_tabpage() then
+					M.share(choice)
+				end
+			end)
+		)
+	end
+	assert(labels[target], "Choose agent, github, gitea or file")
+	if target == "file" then
+		return M.export()
+	end
+	refresh(ctx, false, nil, function(s, validate)
+		if target == "agent" then
+			local report = review.report(s, opts.export.include_resolved)
+			copy(require("dejaview.markdown").render(report))
+			ui.notify("Review Markdown copied · " .. #report.comments .. " comments")
+		else
+			require("dejaview.forge").draft(target, s, validate)
 		end
 	end)
 end
@@ -526,6 +571,18 @@ function M.setup(options)
 			M.export(args.fargs[1], nil, args.bang)
 		end),
 		{ nargs = "?", bang = true, complete = "file" }
+	)
+	api.nvim_create_user_command(
+		"ReviewShare",
+		ui.guard(function(args)
+			M.share(args.fargs[1])
+		end),
+		{
+			nargs = "?",
+			complete = function()
+				return destinations
+			end,
+		}
 	)
 	api.nvim_create_user_command(
 		"ReviewClean",

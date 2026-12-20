@@ -29,6 +29,7 @@ local defaults = {
 		edit = "<localleader>re",
 		delete = "<localleader>rd",
 		export = "<localleader>ry",
+		share = false,
 		refresh = "<localleader>ru",
 		submit = "<C-s>",
 		cancel = "q",

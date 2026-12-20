@@ -1,7 +1,7 @@
 local M = {}
 local uv = vim.uv
 
--- Only Git subprocesses yield. Resume on the main loop, never inside a libuv callback.
+-- Resume subprocesses on the main loop, never inside a libuv callback.
 function M.async(task, done)
 	local thread = coroutine.create(task)
 	local function step(result)
@@ -70,6 +70,11 @@ function M.repository(root)
 	return M.identity(root, url and vim.trim(url))
 end
 
+function M.check_origin(root, expected)
+	local url = run(root, { "remote", "get-url", "origin" })
+	assert(M.identity(root, vim.trim(url)) == expected, "Git rewrote or changed origin; check the destination")
+end
+
 local function revision(root, name)
 	local rows = run(root, { "rev-parse", "--revs-only", "--end-of-options", name, name .. "^{commit}" })
 	local raw, commit = rows:match("^(%x+)\n(%x+)\n$")
@@ -79,6 +84,22 @@ end
 
 local function relative(ref)
 	return ref == "@" or ref:match("^@[%^~{]") or ref:match("^HEAD[%^~@:]") or ref == "HEAD"
+end
+
+function M.branch(root, ref)
+	local full =
+		run(root, { "rev-parse", "--symbolic-full-name", "--verify", "--quiet", "--end-of-options", ref }, nil, true)
+	full = vim.trim(full or "")
+	return full:match("^refs/heads/(.+)$") or full:match("^refs/remotes/origin/(.+)$")
+end
+
+function M.is_ancestor(root, before, after)
+	assert(before:match("^%x+$") and after:match("^%x+$"), "Invalid review commit")
+	return run(root, { "merge-base", "--is-ancestor", before, after }, nil, true) ~= nil
+end
+
+function M.merge_base(root, base, target)
+	return vim.trim(run(root, { "merge-base", base, target }))
 end
 
 function M.resolve(root, spec)
@@ -106,7 +127,7 @@ function M.resolve(root, spec)
 	end
 	local left = base
 	if spec.merge then
-		left = vim.trim(run(root, { "merge-base", base, target }))
+		left = M.merge_base(root, base, target)
 	end
 	return {
 		base = spec.base,
@@ -253,6 +274,24 @@ function M.inspect(root, refs, files, opts, cache)
 		inspect_tree(root, rev, paths, opts.max_file_bytes)
 	end
 	return result
+end
+
+function M.patch(root, refs, file)
+	local args = {
+		"--literal-pathspecs",
+		"diff",
+		"--no-ext-diff",
+		"--no-textconv",
+		"--no-color",
+		"--find-renames",
+		"--unified=3",
+		refs.left,
+		refs.target_sha,
+		"--",
+		file.path,
+		file.old_path,
+	}
+	return run(root, args)
 end
 
 function M.read(root, source, limit)
