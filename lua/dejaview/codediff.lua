@@ -24,6 +24,25 @@ function M.install()
 		local tagged = setmetatable(vim.list_slice(paths or {}), { review_base = base })
 		return open(base, target, opts, tagged)
 	end
+	-- Filter only the input to tree rebuilds (including CodeDiff's list/tree
+	-- switch). The session needs the full status to detect changes to hidden files.
+	local tree = require("codediff.ui.explorer.tree")
+	local rebuild = tree.rebuild
+	tree.rebuild = function(view)
+		local hidden = view.dejaview_hidden
+		if not hidden then
+			return rebuild(view)
+		end
+		local status = view.data.status_result
+		local filtered = { conflicts = status.conflicts }
+		for _, group in ipairs({ "unstaged", "staged" }) do
+			filtered[group] = vim.tbl_filter(function(entry)
+				return not hidden[group .. ":" .. entry.path]
+			end, status[group])
+		end
+		local data = vim.tbl_extend("force", view.data, { status_result = filtered })
+		return rebuild(vim.tbl_extend("force", view, { data = data }))
+	end
 	installed = true
 end
 
@@ -150,6 +169,20 @@ function M.panes(tab)
 	return file(panel(tab).data.current_selection), { old = session.original, new = session.modified }
 end
 
+local function focus_file(view, f)
+	if not f or not view.winid or not api.nvim_win_is_valid(view.winid) then
+		return
+	end
+	for i = 1, api.nvim_buf_line_count(view.bufnr) do
+		local node = view.tree:get_node(i)
+		local row = file(node and node.data)
+		if row and row.key == f.key then
+			api.nvim_win_set_cursor(view.winid, { i, 0 })
+			return
+		end
+	end
+end
+
 function M.select(tab, f, side, line)
 	local opts = { tabpage = tab, group = f.group, path = f.path }
 	if line then
@@ -160,17 +193,7 @@ function M.select(tab, f, side, line)
 	elseif not cd().select_file(f.path, opts) then
 		return false
 	end
-	local view = panel(tab).view
-	if view.winid and api.nvim_win_is_valid(view.winid) then
-		for i = 1, api.nvim_buf_line_count(view.bufnr) do
-			local node = view.tree:get_node(i)
-			local row = file(node and node.data)
-			if row and row.key == f.key then
-				api.nvim_win_set_cursor(view.winid, { i, 0 })
-				break
-			end
-		end
-	end
+	focus_file(panel(tab).view, f)
 	return true
 end
 
@@ -186,10 +209,19 @@ function M.map_range(tab, lhs)
 	})
 end
 
-function M.decorate(tab, badges)
+function M.decorate(tab, badges, hidden)
 	local view = panel(tab).view
 	if not view or not api.nvim_buf_is_valid(view.bufnr) then
 		return
+	end
+	if not vim.deep_equal(view.dejaview_hidden, hidden) then
+		local current = M.current(tab)
+		view.dejaview_hidden = hidden
+		require("codediff.ui.explorer.tree").rebuild(view)
+		if view.is_hidden then
+			view.tree:render()
+		end
+		focus_file(view, current)
 	end
 	local buf = view.bufnr
 	api.nvim_buf_clear_namespace(buf, signs, 0, -1)

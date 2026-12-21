@@ -30,13 +30,20 @@ function M.paint(ctx)
 	if not s or ctx.tab ~= api.nvim_get_current_tabpage() then
 		return
 	end
-	local badges = {}
-	if s.opts.signs then
+	local badges = s.opts.signs and {}
+	local hidden
+	if badges or ctx.hide_reviewed then
 		for _, f in ipairs(s.files) do
-			badges[f.key] = s.opts.signs[review.status(s, f)]
+			local status = review.status(s, f)
+			if ctx.hide_reviewed and status == "reviewed" then
+				hidden = hidden or {}
+				hidden[f.key] = true
+			elseif badges then
+				badges[f.key] = s.opts.signs[status]
+			end
 		end
-		bridge.decorate(ctx.tab, badges)
 	end
+	bridge.decorate(ctx.tab, badges, hidden)
 	M.clear(ctx)
 	local f, panes = bridge.panes(ctx.tab)
 	if not f then

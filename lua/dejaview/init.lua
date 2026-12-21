@@ -134,6 +134,11 @@ refresh = function(ctx, force, selected, action)
 			for _, key in ipairs(keys) do
 				assert(s.by_key[key], "File is no longer in the diff")
 			end
+			-- Restore changed rows before navigating, while a file about to be
+			-- marked is still in the tree to anchor auto-advance.
+			if ctx.hide_reviewed then
+				paint(ctx)
+			end
 			action(s, validate, keys)
 		end
 	end, function(err)
@@ -163,6 +168,13 @@ end
 
 function M.refresh()
 	refresh(active(), true)
+end
+
+function M.hide()
+	local ctx = active()
+	ctx.hide_reviewed = not ctx.hide_reviewed
+	paint(ctx)
+	ui.notify(ctx.hide_reviewed and "Hiding reviewed files" or "Showing reviewed files")
 end
 
 function M.toggle(first, last)
@@ -566,7 +578,7 @@ function M.setup(options)
 		end),
 		{ range = true, desc = "Review: toggle files" }
 	)
-	for _, action in ipairs({ "Next", "Prev", "Since", "Comments", "Edit", "Resolve", "Delete", "Refresh" }) do
+	for _, action in ipairs({ "Hide", "Next", "Prev", "Since", "Comments", "Edit", "Resolve", "Delete", "Refresh" }) do
 		local fn = M[action:lower()]
 		api.nvim_create_user_command(
 			"Review" .. action,

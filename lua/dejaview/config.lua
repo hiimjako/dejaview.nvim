@@ -20,6 +20,7 @@ local defaults = {
 	},
 	keys = {
 		toggle = "<localleader>rr",
+		hide = "<localleader>rh",
 		next = "]r",
 		prev = "[r",
 		since = "<localleader>rs",

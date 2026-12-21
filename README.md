@@ -31,9 +31,9 @@ the first `:CodeDiff` command. No global keymaps are installed.
 **Compatibility:** tested with CodeDiff 4.2.2. Its public API exposes resolved
 commits but not the original `A...B` expression, explorer row under the cursor
 or a way to move a pinned merge base. [The adapter](lua/dejaview/codediff.lua)
-reads explorer metadata and wraps the triple-dot handler to preserve that
-information across asynchronous opens. Pin CodeDiff or run the integration
-checks when upgrading.
+reads explorer metadata, wraps the triple-dot handler across asynchronous
+opens and filters tree rebuilds for `:ReviewHide`. Pin CodeDiff or run the
+integration checks when upgrading.
 
 ## First review
 
@@ -44,7 +44,7 @@ checks when upgrading.
 1. Press `<LocalLeader>rr` to mark a file reviewed and advance to the next
    unreviewed file in the order shown in the CodeDiff sidebar. `]r` and `[r`
    follow the same order, skipping reviewed files and collapsed folders.
-   CodeDiff's `]f` and `[f` still visit reviewed files.
+   CodeDiff's `]f` and `[f` still visit reviewed files unless you hide them.
 2. In a diff pane, select lines or place the cursor on one line and press
    `<LocalLeader>rc`. Pick a type, write Markdown and press `Ctrl-S` or
    normal-mode `Enter`. Cancel with normal-mode `q` or `Esc`.
@@ -79,6 +79,11 @@ refs. `main` and `origin/main` are different refs.
 
 ### Reading the explorer
 
+Press `<LocalLeader>rh` (`:ReviewHide`) to hide files marked `✓` in this tab.
+Press it again to show them. Files reappear on refresh as soon as they need
+review again, including after an upstream change. The filter only affects the
+sidebar, not review totals, exports or Git operations on whole directories.
+
 In the sidebar, press `V`, extend the selection with `j` or `k`, then press
 `<LocalLeader>rr` (or your configured toggle key). If every selected file is
 reviewed, this removes their checkmarks. Otherwise it marks the remaining
@@ -110,7 +115,8 @@ are throttled. There is no background network polling.
 
 | Key | Command | Action |
 | --- | --- | --- |
-| `Lrr` | `:[range]ReviewToggle` | Toggle the displayed file or selected explorer rows |
+| `Lrr` | `:[range]ReviewToggle` | Mark or unmark a file or selected rows |
+| `Lrh` | `:ReviewHide` | Hide or show reviewed files in this tab |
 | `]r` / `[r` | `:ReviewNext` / `:ReviewPrev` | Skip reviewed files |
 | `Lrs` | `:ReviewSince` | See the delta since this file's last ✓ |
 | `Lrc` | `:[range]ReviewComment [type]` | Comment on either side |
@@ -150,7 +156,8 @@ require("dejaview").setup({
     both = { "↕", "DiagnosticWarn" },
   },
   keys = {
-    toggle = "<localleader>rr", next = "]r", prev = "[r",
+    toggle = "<localleader>rr", hide = "<localleader>rh",
+    next = "]r", prev = "[r",
     since = "<localleader>rs", refresh = "<localleader>ru",
     comment = "<localleader>rc", comments = "<localleader>rl",
     resolve = "<localleader>rx", edit = "<localleader>re",
